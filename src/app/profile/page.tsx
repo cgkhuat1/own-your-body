@@ -60,6 +60,7 @@ export default function ProfilePage() {
     }
     
     return { 
+      sessionUser: session.user,
       user: userRes.data, 
       profile, 
       chartData,
@@ -69,7 +70,13 @@ export default function ProfilePage() {
 
   const { data, isLoading: loading, mutate } = useSWR('profile_page', fetcher, { revalidateOnFocus: true });
   const user = data?.user;
+  const sessionUser = data?.sessionUser;
   const profile = data?.profile;
+  const clientFullName = user?.full_name 
+    || sessionUser?.user_metadata?.full_name 
+    || sessionUser?.user_metadata?.name 
+    || user?.email?.split('@')[0] 
+    || (language === 'vi' ? 'Học viên' : 'Client');
   const rawChartData = data?.chartData || [];
   const chartData = rawChartData.map((item: any) => ({
     ...item,
@@ -143,16 +150,17 @@ export default function ProfilePage() {
         <div className="flex items-center gap-4 relative z-10">
           <div className="w-[52px] h-[52px] bg-brand-paper rounded-full border-[3px] border-brand-paper/20 flex items-center justify-center shadow-md shrink-0">
             <span className="text-brand-mossDeep text-2xl font-black">
-              {user?.full_name ? user.full_name.charAt(0).toUpperCase() : 'B'}
+              {clientFullName ? clientFullName.charAt(0).toUpperCase() : 'B'}
             </span>
           </div>
-          <div>
-            <h1 className="text-[28px] font-black text-white tracking-tight">
-              {language === 'vi' 
-                ? `Chào ${user?.full_name ? user.full_name.split(' ').pop() : 'Bạn'}!` 
-                : `Hello ${user?.full_name ? user.full_name.split(' ')[0] : 'there'}!`}
+          <div className="min-w-0 flex-1">
+            <p className="text-brand-sand text-xs font-bold uppercase tracking-wider">
+              {t('hello')},
+            </p>
+            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight truncate">
+              {clientFullName}
             </h1>
-            <p className="text-brand-sand text-[10px] font-black uppercase tracking-widest mt-0.5 opacity-90">
+            <p className="text-brand-sand/80 text-[10px] font-black uppercase tracking-widest mt-0.5">
               {t('profile_title')}
             </p>
           </div>

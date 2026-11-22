@@ -50,6 +50,7 @@ export default function ClientDashboard({ initialData }: { initialData?: any }) 
     ]);
 
     return {
+      sessionUser: session.user,
       user: userRes.data,
       profile: profileRes.data,
       metrics: metricsRes.data || []
@@ -63,8 +64,15 @@ export default function ClientDashboard({ initialData }: { initialData?: any }) 
   });
 
   const user = data?.user || initialData?.user;
+  const sessionUser = data?.sessionUser;
   const profile = data?.profile || initialData?.profile;
   const dailyMetrics = data?.metrics || initialData?.metrics || [];
+
+  const clientFullName = user?.full_name 
+    || sessionUser?.user_metadata?.full_name 
+    || sessionUser?.user_metadata?.name 
+    || user?.email?.split('@')[0] 
+    || (language === 'vi' ? 'Học viên' : 'Client');
 
   useEffect(() => {
     if (profile?.coaching_start_date && !viewingWeekIdx) {
@@ -289,12 +297,17 @@ export default function ClientDashboard({ initialData }: { initialData?: any }) 
         <div className="flex items-center gap-4 relative z-10">
           <div className="w-[52px] h-[52px] bg-brand-paper rounded-full border-[3px] border-brand-paper/20 flex items-center justify-center shadow-md shrink-0">
             <span className="text-brand-mossDeep text-2xl font-black">
-              {user?.full_name ? user.full_name.charAt(0).toUpperCase() : 'B'}
+              {clientFullName ? clientFullName.charAt(0).toUpperCase() : 'B'}
             </span>
           </div>
-          <div>
-            <h1 className="text-[28px] font-black text-white tracking-tight">{t('hello')} {user?.full_name ? user.full_name.split(' ').pop() : ''}!</h1>
-            <p className="text-brand-sand text-[10px] font-black uppercase tracking-widest mt-0.5 opacity-90">
+          <div className="min-w-0 flex-1">
+            <p className="text-brand-sand text-xs font-bold uppercase tracking-wider">
+              {t('hello')},
+            </p>
+            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight truncate">
+              {clientFullName}
+            </h1>
+            <p className="text-brand-sand/80 text-[10px] font-black uppercase tracking-widest mt-0.5">
               {t('check_in')}
             </p>
           </div>
