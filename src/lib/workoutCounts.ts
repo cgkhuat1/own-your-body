@@ -6,7 +6,7 @@ import dayjs from "dayjs";
  */
 
 // Câu select dùng chung: lấy toàn bộ buổi tập của khách qua programs -> blocks -> workouts
-export const WORKOUT_SELECT = "id, client_id, created_at, blocks(id, order_index, workouts(week_number, is_completed, completed_at))";
+export const WORKOUT_SELECT = "id, client_id, created_at, name, blocks(id, name, order_index, workouts(name, week_number, order_index, is_completed, completed_at))";
 
 export interface WorkoutLite {
   clientId: string;
@@ -14,6 +14,11 @@ export interface WorkoutLite {
   blockRank: number; // thứ tự block (theo phase tạo trước + order_index)
   weekNumber: number;
   date: string | null; // ngày hoàn thành (giờ địa phương), null nếu chưa tập
+  // Chi tiết để Coach soi: buổi nào, thuộc Block/Tuần nào, xong lúc mấy giờ
+  name: string;
+  blockName: string;
+  programName: string;
+  completedAt: string | null;
 }
 
 export function flattenPrograms(programs: any[]): WorkoutLite[] {
@@ -28,6 +33,10 @@ export function flattenPrograms(programs: any[]): WorkoutLite[] {
           blockRank: pi * 1000 + bi,
           weekNumber: w.week_number ?? 1,
           date: w.is_completed && w.completed_at ? dayjs(w.completed_at).format("YYYY-MM-DD") : null,
+          name: w.name || `Buổi ${(w.order_index ?? 0) + 1}`,
+          blockName: b.name || `Block ${bi + 1}`,
+          programName: p.name || "",
+          completedAt: w.is_completed ? w.completed_at : null,
         });
       });
     });
@@ -40,10 +49,11 @@ export function countDone(ws: WorkoutLite[], from: string, to: string): number {
   return ws.filter(w => w.date && w.date >= from && w.date <= to).length;
 }
 
-/** Số buổi đã tập theo từng ngày */
-export function doneByDate(ws: WorkoutLite[]): Record<string, number> {
-  const map: Record<string, number> = {};
-  ws.forEach(w => { if (w.date) map[w.date] = (map[w.date] || 0) + 1; });
+/** Các buổi đã tập theo từng ngày (xếp theo giờ hoàn thành) */
+export function doneByDate(ws: WorkoutLite[]): Record<string, WorkoutLite[]> {
+  const map: Record<string, WorkoutLite[]> = {};
+  ws.forEach(w => { if (w.date) (map[w.date] ||= []).push(w); });
+  Object.values(map).forEach(list => list.sort((a, b) => String(a.completedAt).localeCompare(String(b.completedAt))));
   return map;
 }
 

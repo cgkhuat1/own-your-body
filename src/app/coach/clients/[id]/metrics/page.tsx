@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import dayjs from "dayjs";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
@@ -823,8 +823,11 @@ function MetricsInner() {
                                           const tP = num(row?.target_protein) ?? num(profile.target_protein);
                                           const logged = !!row && !!(num(row.weight) || num(row.steps) || num(row.calories) || num(row.protein));
                                           const missed = !logged && date.isBefore(dayjs(), "day");
+                                          const dayWorkouts = workoutsPerDay[dateStr] || [];
+                                          const multi = dayWorkouts.length > 1;
                                           return (
-                                            <tr key={dateStr} className={`border-t border-gray-100 ${isToday ? "bg-brand-moss/5" : ""}`}>
+                                            <Fragment key={dateStr}>
+                                            <tr className={`border-t border-gray-100 ${isToday ? "bg-brand-moss/5" : ""}`}>
                                               <td className="px-3 py-2 whitespace-nowrap">
                                                 <span className="font-bold text-gray-700">{WEEKDAY_VI[date.day()]}</span>
                                                 <span className="text-xs text-gray-400 ml-1">{date.format("DD/MM")}</span>
@@ -837,9 +840,35 @@ function MetricsInner() {
                                                 {logged ? "✓" : missed ? "✗" : "–"}
                                               </td>
                                               <td className="p-2 text-center font-bold text-brand-moss">
-                                                {workoutsPerDay[dateStr] ? `🏋️${workoutsPerDay[dateStr] > 1 ? ` ×${workoutsPerDay[dateStr]}` : ""}` : <span className="text-gray-300">–</span>}
+                                                {dayWorkouts.length ? <span className={multi ? "text-amber-600" : ""}>🏋️{multi ? ` ×${dayWorkouts.length}` : ""}</span> : <span className="text-gray-300">–</span>}
                                               </td>
                                             </tr>
+                                            {/* Chi tiết buổi tập trong ngày: buổi nào, Block/Tuần nào trong Giáo án, xong lúc mấy giờ */}
+                                            {dayWorkouts.length > 0 && (
+                                              <tr className={isToday ? "bg-brand-moss/5" : ""}>
+                                                <td colSpan={7} className="px-3 pb-2 pt-0">
+                                                  <div className={`rounded-lg border px-3 py-2 text-xs ${multi ? "bg-amber-50 border-amber-200" : "bg-brand-paper border-brand-line"}`}>
+                                                    {multi && <p className="font-black text-amber-700 mb-1">⚠️ {dayWorkouts.length} buổi được đánh dấu hoàn thành trong cùng 1 ngày</p>}
+                                                    <ul className="space-y-0.5">
+                                                      {dayWorkouts.map((wk, k) => (
+                                                        <li key={k} className="flex flex-wrap items-center gap-x-1.5 text-brand-mossDeep">
+                                                          <span className="font-bold">🏋️ {wk.name}</span>
+                                                          <span className="text-brand-moss/50">·</span>
+                                                          <span>Tuần {wk.weekNumber} của {wk.blockName}{wk.programName ? ` (${wk.programName})` : ""}</span>
+                                                          {wk.completedAt && (
+                                                            <>
+                                                              <span className="text-brand-moss/50">·</span>
+                                                              <span className="text-brand-moss/70">xong lúc {dayjs(wk.completedAt).format("HH:mm")}</span>
+                                                            </>
+                                                          )}
+                                                        </li>
+                                                      ))}
+                                                    </ul>
+                                                  </div>
+                                                </td>
+                                              </tr>
+                                            )}
+                                            </Fragment>
                                           );
                                         })}
                                       </tbody>
