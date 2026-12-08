@@ -18,6 +18,7 @@ interface Item {
   loggedDays: number;
   praise: string | null;
   improve: string | null;
+  kolNote: string | null;
   checkedInAt: string | null;
   note: string;
 }
@@ -68,7 +69,7 @@ export default function CheckinListPage() {
 
       const [{ data: profiles }, checkinsRes] = await Promise.all([
         supabase.from("client_profiles").select("id, coaching_start_date, coaching_duration_weeks").in("id", ids),
-        supabase.from("weekly_checkins").select("client_id, week_start, praise, improve, checked_in, checked_in_at").in("client_id", ids),
+        supabase.from("weekly_checkins").select("client_id, week_start, praise, improve, kol_note, checked_in, checked_in_at").in("client_id", ids),
       ]);
       if (checkinsRes.error) setTableMissing(true);
       const checkins = checkinsRes.data || [];
@@ -100,14 +101,14 @@ export default function CheckinListPage() {
       }
 
       const list: Item[] = targets.map(({ u, week, start, note }) => {
-        const base = { id: u.id, name: u.full_name || "Học viên", week, note, praise: null, improve: null, checkedInAt: null, loggedDays: 0 };
+        const base = { id: u.id, name: u.full_name || "Học viên", week, note, praise: null, improve: null, kolNote: null, checkedInAt: null, loggedDays: 0 };
         if (!week || !start) return { ...base, status: "na" as Status, weekStart: null, weekEnd: null };
         const ws = start.format("YYYY-MM-DD");
         const we = start.add(6, "day").format("YYYY-MM-DD");
         const c = checkins.find(x => x.client_id === u.id && x.week_start === ws);
         const logged = metrics.filter(m => m.client_id === u.id && m.date >= ws && m.date <= we && hasData(m)).length;
         const status: Status = c?.checked_in ? "done" : (c?.praise || c?.improve) ? "waiting" : "todo";
-        return { ...base, status, weekStart: ws, weekEnd: we, loggedDays: logged, praise: c?.praise ?? null, improve: c?.improve ?? null, checkedInAt: c?.checked_in_at ?? null };
+        return { ...base, status, weekStart: ws, weekEnd: we, loggedDays: logged, praise: c?.praise ?? null, improve: c?.improve ?? null, kolNote: c?.kol_note ?? null, checkedInAt: c?.checked_in_at ?? null };
       });
 
       list.sort((a, b) => STATUS_META[a.status].order - STATUS_META[b.status].order || a.name.localeCompare(b.name, "vi"));
@@ -181,8 +182,35 @@ export default function CheckinListPage() {
                 )}
                 {(i.praise || i.improve) && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-3">
-                    {i.praise && <p className="text-sm text-emerald-900 bg-emerald-50 border border-emerald-100 rounded-lg p-2 whitespace-pre-line line-clamp-3">👏 {i.praise}</p>}
-                    {i.improve && <p className="text-sm text-amber-900 bg-amber-50 border border-amber-100 rounded-lg p-2 whitespace-pre-line line-clamp-3">🎯 {i.improve}</p>}
+                    {i.praise && (
+                      <div className="text-sm text-emerald-900 bg-emerald-50 border border-emerald-100 rounded-lg p-2">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-emerald-700 mb-1">👏 Khen</p>
+                        <p className="whitespace-pre-line line-clamp-3">{i.praise}</p>
+                      </div>
+                    )}
+                    {i.improve && (
+                      <div className="text-sm text-amber-900 bg-amber-50 border border-amber-100 rounded-lg p-2">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-amber-700 mb-1">🎯 Tuần tới cần cải thiện</p>
+                        <p className="whitespace-pre-line line-clamp-3">{i.improve}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {i.week && (
+                  <div className="mt-2 text-sm text-brand-mossDeep bg-brand-paper border border-brand-line rounded-lg p-2">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-brand-moss mb-1.5">🔒 Ghi chú cho KOL</p>
+                    <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 rounded-md bg-brand-sand/50 border-l-4 border-brand-moss text-[11px] font-bold">
+                      <span className="font-black uppercase tracking-wider text-[10px] text-brand-moss mr-1">Framework:</span>
+                      {["💭 Feeling", "👏 Làm tốt", "⚠️ Chưa tốt", "🎯 Hành động tuần tới"].map((step, k) => (
+                        <span key={step} className="flex items-center gap-1.5">
+                          {k > 0 && <span className="text-brand-moss/50">→</span>}
+                          <span className="px-1.5 py-0.5 rounded bg-white border border-brand-line">{step}</span>
+                        </span>
+                      ))}
+                    </div>
+                    {i.kolNote
+                      ? <p className="whitespace-pre-line line-clamp-4 mt-2">{i.kolNote}</p>
+                      : <p className="text-xs italic text-brand-moss/40 mt-2">Chưa có ghi chú.</p>}
                   </div>
                 )}
               </div>
