@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { ArrowLeft, Save, Plus, MessageSquareText, Loader2, PlayCircle, MessageCircle, Trash2, X, Search, Dumbbell, GripVertical, AlertTriangle, Pencil, Check, Copy, Repeat, CheckCircle2, TrendingUp, ChevronUp, ChevronDown } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useSearchParams } from "next/navigation";
+import { useGoBack } from "@/lib/useGoBack";
 
 // Formula Epley: 1RM = W * (1 + R/30)
 const estimate1RM = (weight: number, reps: number) => {
@@ -108,6 +109,7 @@ function renumberSmart(exercises: any[]) {
 
 function ProgramBuilderInner() {
   const searchParams = useSearchParams();
+  const goBack = useGoBack("/coach");
   const clientId = searchParams.get('clientId');
   // Không còn bắt buộc phải có programId từ URL
   const initialProgramId = searchParams.get('programId');
@@ -1316,7 +1318,7 @@ function ProgramBuilderInner() {
     <div className="flex-1 h-full overflow-hidden bg-brand-paper flex flex-col">
       <header className="bg-white border-b border-brand-line px-6 py-4 flex items-center justify-between z-40 relative shadow-sm">
         <div className="flex items-center gap-4">
-          <button onClick={() => window.history.back()} className="p-2 hover:bg-brand-paper rounded-full text-brand-moss/60 hover:text-brand-moss transition-colors">
+          <button onClick={goBack} className="p-2 hover:bg-brand-paper rounded-full text-brand-moss/60 hover:text-brand-moss transition-colors">
             <ArrowLeft size={20} />
           </button>
           <div>

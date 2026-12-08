@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Users, BookOpen, Dumbbell, LogOut } from "lucide-react";
+import { Users, BookOpen, Dumbbell, LogOut, PhoneCall } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 export default function CoachSidebar() {
@@ -23,6 +23,9 @@ export default function CoachSidebar() {
       <nav className="flex-1 p-4 space-y-2 mt-2">
         <a href="/coach" className={`flex items-center space-x-3 px-4 py-3 rounded-xl transition-all ${pathname === '/coach' ? 'bg-white/20 text-white border border-white/10 font-bold shadow-md' : 'text-white hover:bg-white/10 font-medium'}`}>
           <Users size={20} /><span>Khách hàng</span>
+        </a>
+        <a href="/coach/checkin" className={`flex items-center space-x-3 px-4 py-3 rounded-xl transition-all ${pathname?.includes('/checkin') ? 'bg-white/20 text-white border border-white/10 font-bold shadow-md' : 'text-white hover:bg-white/10 font-medium'}`}>
+          <PhoneCall size={20} /><span>Check-in tuần</span>
         </a>
         <a href="/coach/templates" className={`flex items-center space-x-3 px-4 py-3 rounded-xl transition-all ${pathname?.includes('/templates') ? 'bg-white/20 text-white border border-white/10 font-bold shadow-md' : 'text-white hover:bg-white/10 font-medium'}`}>
           <BookOpen size={20} /><span>Giáo án mẫu</span>

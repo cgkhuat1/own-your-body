@@ -2,14 +2,14 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Save, Loader2, UserCircle, Target, Activity, CheckCircle, Dumbbell, Power, PowerOff, Gamepad2, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import dayjs from "dayjs";
+import { ArrowLeft, Save, Loader2, UserCircle, Activity, CheckCircle, Dumbbell, Power, PowerOff, Gamepad2, ChevronRight, TrendingUp, Ruler } from "lucide-react";
 import Link from "next/link";
-import BodyMeasurementsTable from "@/components/BodyMeasurementsTable";
+import { useGoBack } from "@/lib/useGoBack";
 
 export default function ClientProfileDetail() {
   const params = useParams();
   const router = useRouter();
+  const goBack = useGoBack("/coach");
   const clientId = params.id as string;
 
   const [loading, setLoading] = useState(true);
@@ -39,11 +39,6 @@ export default function ClientProfileDetail() {
   const [clientLanguage, setClientLanguage] = useState<'vi' | 'en'>('vi');
   const [updatingLang, setUpdatingLang] = useState(false);
   
-  const [currentMonth, setCurrentMonth] = useState(dayjs().startOf('month'));
-  const [dailyMetrics, setDailyMetrics] = useState<any[]>([]);
-  const [selectedWeek, setSelectedWeek] = useState<number>(1);
-  const [currentRealWeek, setCurrentRealWeek] = useState<number>(1);
-
   useEffect(() => {
     fetchClientData();
   }, [clientId]);
@@ -79,25 +74,6 @@ export default function ClientProfileDetail() {
       });
     }
     
-    
-    let calcCurrentWeek = 1;
-    if (profileData?.coaching_start_date) {
-      const start = dayjs(profileData.coaching_start_date).startOf('day');
-      const today = dayjs().startOf('day');
-      const diffDays = today.diff(start, 'day');
-      if (diffDays >= 0) {
-        calcCurrentWeek = Math.floor(diffDays / 7) + 1;
-      } else {
-        calcCurrentWeek = 1; // Not started yet
-      }
-      setCurrentRealWeek(calcCurrentWeek);
-      setSelectedWeek(calcCurrentWeek);
-      
-      // Fetch ALL metrics for this client to render any tab quickly
-      const { data: metrics } = await supabase.from('daily_metrics')
-        .select('*').eq('client_id', clientId);
-      if (metrics) setDailyMetrics(metrics);
-    }
 
     setLoading(false);
   };
@@ -144,20 +120,12 @@ export default function ClientProfileDetail() {
       current_weight: profile.current_weight || null,
       target_weight: profile.target_weight || null,
       dob: profile.dob || null,
-      measurements: profile.measurements,
       injury_history: profile.injury_history,
       postural_issues: profile.postural_issues,
       dietary_habits: profile.dietary_habits,
       action_plan: profile.action_plan || null,
       notes: profile.notes,
-      tracking_level: profile.tracking_level,
-      target_steps: profile.target_steps || null,
-      target_calories: profile.target_calories || null,
-      target_protein: profile.target_protein || null,
-      goal_type: profile.goal_type,
-      target_weight_num: profile.target_weight_num || null,
-      coaching_start_date: profile.coaching_start_date || null,
-      coaching_duration_weeks: profile.coaching_duration_weeks || 12,
+      // Số đo, Tracking, ngày bắt đầu & số tuần: lưu ở trang Chỉ số (/coach/clients/[id]/metrics)
     }, { onConflict: 'id' });
 
     setSaving(false);
@@ -167,38 +135,6 @@ export default function ClientProfileDetail() {
     } else {
       alert("Lỗi: " + error.message);
     }
-  };
-
-  const getStepColor = (steps: number, target: number) => {
-    if (!steps || !target) return 'text-gray-900';
-    const ratio = steps / target;
-    if (ratio >= 1) return 'bg-emerald-100 text-emerald-800 font-bold';
-    if (ratio >= 0.8) return 'bg-amber-100 text-amber-800 font-bold';
-    return 'bg-red-100 text-red-800 font-bold';
-  };
-
-  const getCalColor = (cals: number, target: number, goalType: string) => {
-    if (!cals || !target) return 'text-gray-900';
-    const ratio = cals / target;
-    if (ratio >= 0.9 && ratio <= 1.1) return 'bg-emerald-100 text-emerald-800 font-bold';
-    
-    if (goalType === 'cut') {
-      if (ratio >= 0.8 && ratio < 0.9) return 'bg-amber-100 text-amber-800 font-bold';
-      return 'bg-red-100 text-red-800 font-bold';
-    } else if (goalType === 'bulk') {
-      if (ratio > 1.1 && ratio <= 1.2) return 'bg-amber-100 text-amber-800 font-bold';
-      return 'bg-red-100 text-red-800 font-bold';
-    }
-    // maintain
-    return 'bg-red-100 text-red-800 font-bold';
-  };
-
-  const getProColor = (pro: number, target: number) => {
-    if (!pro || !target) return 'text-gray-900';
-    const ratio = pro / target;
-    if (ratio >= 0.95) return 'bg-emerald-100 text-emerald-800 font-bold';
-    if (ratio >= 0.8) return 'bg-amber-100 text-amber-800 font-bold';
-    return 'bg-red-100 text-red-800 font-bold';
   };
 
   const handleToggleActive = async () => {
@@ -233,7 +169,7 @@ export default function ClientProfileDetail() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-4">
         <div className="flex items-center gap-4">
-          <button onClick={() => router.push('/coach')} className="p-2 bg-gray-100 rounded-full hover:bg-gray-200">
+          <button onClick={goBack} className="p-2 bg-gray-100 rounded-full hover:bg-gray-200">
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
@@ -350,25 +286,33 @@ export default function ClientProfileDetail() {
           </div>
         </div>
 
-        {/* Số đo các vòng */}
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
-          <BodyMeasurementsTable
-            clientId={clientId}
-            initialMeasurements={profile.measurements}
-            coachingDurationWeeks={profile.coaching_duration_weeks || 12}
-            initialTargetWeek={currentRealWeek}
-            isCoachView={true}
-            onMeasurementsUpdated={(newMeasurements) => {
-              setProfile((prev: any) => ({ ...prev, measurements: newMeasurements }));
-            }}
-          />
+        {/* Lối tắt sang trang Chỉ số (Cân nặng / Số đo / Tracking & Check-in) */}
+        <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3">
+          <h2 className="font-bold flex items-center gap-2 text-gray-800 border-b pb-2">
+            <TrendingUp className="w-5 h-5 text-brand-sage" /> Chỉ số
+          </h2>
+          <p className="text-xs text-gray-500">Cân nặng, số đo 6 vòng, cài đặt Tracking & Gamification, bảng theo dõi các tuần và Check-in đã chuyển sang trang Chỉ số.</p>
+          {([
+            ['weight', 'Cân nặng', <TrendingUp key="i" size={16} />],
+            ['measurements', 'Số đo 6 vòng', <Ruler key="i" size={16} />],
+            ['tracking', 'Tracking & Check-in', <Gamepad2 key="i" size={16} />],
+          ] as [string, string, React.ReactNode][]).map(([tab, label, icon]) => (
+            <Link
+              key={tab}
+              href={`/coach/clients/${clientId}/metrics?tab=${tab}`}
+              className="flex items-center justify-between px-4 py-3 rounded-xl border border-brand-line bg-brand-paper hover:bg-brand-sand/30 font-bold text-sm text-brand-moss transition-colors"
+            >
+              <span className="flex items-center gap-2">{icon} {label}</span>
+              <ChevronRight size={16} />
+            </Link>
+          ))}
         </div>
       </div>
 
       {/* Đánh giá chuyên môn */}
       <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-4">
         <h2 className="font-bold flex items-center gap-2 text-gray-800 border-b pb-2">
-          <Activity className="w-5 h-5 text-brand-sage" /> Đánh giá chuyên môn (HLV)
+          <Activity className="w-5 h-5 text-brand-sage" /> Đánh giá chuyên môn (Coach)
         </h2>
         
         <div>
@@ -416,248 +360,6 @@ export default function ClientProfileDetail() {
         </div>
       </div>
 
-
-      {/* Cài đặt Tracking & Gamification */}
-      <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-5">
-        <h2 className="font-bold flex items-center gap-2 text-gray-800 border-b pb-2">
-          <Gamepad2 className="w-5 h-5 text-brand-sage" /> Cài đặt Tracking & Gamification
-        </h2>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4 bg-brand-paper/30 p-3 rounded-xl border border-brand-line/50">
-              <div>
-                <label className="block text-[10px] font-black text-brand-moss mb-1 uppercase tracking-wider">Ngày bắt đầu (Thứ 2)</label>
-                <input type="date" value={profile?.coaching_start_date || ''} onChange={e => setProfile({...profile, coaching_start_date: e.target.value})} className="w-full bg-white border border-gray-200 rounded-lg p-2 outline-none focus:border-brand-sage font-bold text-gray-800 text-sm" />
-              </div>
-              <div>
-                <label className="block text-[10px] font-black text-brand-moss mb-1 uppercase tracking-wider">Số tuần Coaching</label>
-                <select value={profile?.coaching_duration_weeks || 12} onChange={e => setProfile({...profile, coaching_duration_weeks: parseInt(e.target.value)})} className="w-full bg-white border border-gray-200 rounded-lg p-2 outline-none focus:border-brand-sage font-bold text-gray-800 text-sm">
-                  <option value={4}>4 Tuần</option>
-                  <option value={8}>8 Tuần</option>
-                  <option value={12}>12 Tuần</option>
-                  <option value={16}>16 Tuần</option>
-                  <option value={24}>24 Tuần</option>
-                </select>
-              </div>
-            </div>
-            
-            <div>
-              <label className="block text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider">Level Mở Khóa Khách Hàng</label>
-              <div className="flex gap-2">
-                {[1, 2, 3].map(level => (
-                  <button
-                    key={level}
-                    onClick={() => setProfile({...profile, tracking_level: level})}
-                    className={`flex-1 py-2 rounded-lg font-bold border transition-colors ${profile.tracking_level === level ? 'bg-brand-moss text-white border-brand-moss' : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-gray-100'}`}
-                  >
-                    Level {level}
-                  </button>
-                ))}
-              </div>
-              <p className="text-[11px] text-gray-500 mt-2 font-medium italic">
-                {profile.tracking_level === 1 && "L1: Chỉ nhập Cân nặng (Dành cho 2 tuần đầu)."}
-                {profile.tracking_level === 2 && "L2: Cân nặng + Bước chân (Bắt đầu tạo thói quen vận động)."}
-                {profile.tracking_level === 3 && "L3: Full tính năng (+Calo & Protein). Dành cho khách đã hiểu về dinh dưỡng."}
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider">Chế Độ Dinh Dưỡng</label>
-              <div className="flex bg-gray-50 p-1 rounded-lg border border-gray-200">
-                <button
-                  onClick={() => setProfile({...profile, goal_type: 'cut'})}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-md transition-all ${profile.goal_type === 'cut' ? 'bg-white shadow-sm text-green-600' : 'text-gray-400'}`}
-                >
-                  🟢 Giảm mỡ
-                </button>
-                <button
-                  onClick={() => setProfile({...profile, goal_type: 'bulk'})}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-md transition-all ${profile.goal_type === 'bulk' ? 'bg-white shadow-sm text-red-500' : 'text-gray-400'}`}
-                >
-                  🔴 Tăng cân
-                </button>
-                <button
-                  onClick={() => setProfile({...profile, goal_type: 'maintain'})}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-md transition-all ${profile.goal_type === 'maintain' ? 'bg-white shadow-sm text-blue-500' : 'text-gray-400'}`}
-                >
-                  ⚪️ Duy trì (Recomp)
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
-            <div className="col-span-2">
-              <label className="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider">Đích Cân Nặng (kg/lbs)</label>
-              <input type="number" value={profile.target_weight_num || ''} onChange={e => setProfile({...profile, target_weight_num: e.target.value})} className="w-full bg-white border border-gray-200 rounded-lg p-2 outline-none focus:border-brand-sage font-black text-gray-800" placeholder="VD: 65" />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider">Target Steps</label>
-              <input type="number" value={profile.target_steps || ''} onChange={e => setProfile({...profile, target_steps: e.target.value})} className="w-full bg-white border border-gray-200 rounded-lg p-2 outline-none focus:border-brand-sage font-black text-gray-800" placeholder="VD: 10000" />
-            </div>
-            <div className="col-span-2 grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider">Target Calo</label>
-                <input type="number" value={profile.target_calories || ''} onChange={e => setProfile({...profile, target_calories: e.target.value})} className="w-full bg-white border border-gray-200 rounded-lg p-2 outline-none focus:border-brand-sage font-black text-gray-800" placeholder="VD: 2000" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider">Target Đạm (g)</label>
-                <input type="number" value={profile.target_protein || ''} onChange={e => setProfile({...profile, target_protein: e.target.value})} className="w-full bg-white border border-gray-200 rounded-lg p-2 outline-none focus:border-brand-sage font-black text-gray-800" placeholder="VD: 150" />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Nhật ký sinh hoạt (Google Sheet 12 Weeks Style) */}
-      <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-4">
-        <h2 className="font-bold flex items-center gap-2 text-gray-800 border-b pb-2">
-          <CalendarDays className="w-5 h-5 text-brand-sage" /> Quản trị Lộ trình ({profile?.coaching_duration_weeks || 12} Tuần)
-        </h2>
-        
-        {!profile?.coaching_start_date ? (
-          <div className="bg-orange-50 border border-orange-200 p-4 rounded-xl text-orange-800 text-sm font-semibold text-center">
-            ⚠️ Vui lòng cài đặt "Ngày bắt đầu (Thứ 2)" ở khung phía trên và bấm Lưu hồ sơ để kích hoạt Bảng theo dõi!
-          </div>
-        ) : (
-          <>
-            {/* Tabs Cuộn */}
-            <div className="flex gap-2 overflow-x-auto pt-2 pr-2 pb-2 scrollbar-hide">
-              {Array.from({length: profile.coaching_duration_weeks}, (_, i) => i + 1).map(w => {
-                const isCurrent = w === currentRealWeek;
-                const isSelected = w === selectedWeek;
-                return (
-                  <button
-                    key={w}
-                    onClick={() => setSelectedWeek(w)}
-                    className={`flex-shrink-0 px-4 py-2 rounded-xl font-bold text-sm transition-all relative ${
-                      isSelected 
-                        ? 'bg-brand-moss text-brand-sand shadow-md' 
-                        : isCurrent 
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
-                          : 'bg-gray-50 text-gray-400 border border-gray-100 hover:bg-gray-100'
-                    }`}
-                  >
-                    Tuần {w}
-                    {isCurrent && (
-                      <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-white animate-pulse"></span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Bảng Dữ liệu của Tuần được chọn */}
-            {(() => {
-              const weekStartDate = dayjs(profile.coaching_start_date).add((selectedWeek - 1) * 7, 'day');
-              const weekDays = Array.from({length: 7}, (_, i) => weekStartDate.add(i, 'day'));
-              
-              // Tính toán Tổng kết
-              let totalSteps = 0;
-              let totalCal = 0;
-              let totalPro = 0;
-              let totalWeight = 0;
-              let weightDays = 0;
-              let dietDays = 0;
-
-              const rows = weekDays.map(day => {
-                const dateStr = day.format('YYYY-MM-DD');
-                const row = dailyMetrics.find(m => m.date === dateStr);
-                if (row) {
-                  totalSteps += (row.steps || 0);
-                  if (row.calories) { totalCal += row.calories; dietDays++; }
-                  if (row.protein) totalPro += row.protein;
-                  if (row.weight) { totalWeight += parseFloat(row.weight); weightDays++; }
-                }
-                return { day, dateStr, row };
-              });
-
-              const targetStepsW = (profile.target_steps || 0) * 7;
-              const targetCalW = (profile.target_calories || 0) * 7;
-              const targetProW = (profile.target_protein || 0) * 7;
-
-              const stepProgress = targetStepsW > 0 ? (totalSteps / targetStepsW) * 100 : 0;
-              const calProgress = targetCalW > 0 ? (totalCal / targetCalW) * 100 : 0;
-              const proProgress = targetProW > 0 ? (totalPro / targetProW) * 100 : 0;
-
-              return (
-                <div className="space-y-4">
-                  {/* Summary Cards */}
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                    <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
-                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Cân TB Tuần</p>
-                      <p className="text-xl font-black text-brand-moss">{weightDays > 0 ? (totalWeight / weightDays).toFixed(1) : '--'} </p>
-                    </div>
-                    <div className={`p-3 rounded-xl border ${stepProgress >= 100 ? 'bg-emerald-50 border-emerald-200' : stepProgress >= 80 ? 'bg-amber-50 border-amber-200' : 'bg-red-50 border-red-200'}`}>
-                      <p className="text-[10px] font-bold uppercase tracking-wider mb-1 opacity-60">Tiến độ Steps</p>
-                      <p className="text-xl font-black">{stepProgress.toFixed(1)}%</p>
-                      <p className="text-xs font-bold opacity-60">{totalSteps.toLocaleString()} / {targetStepsW.toLocaleString()}</p>
-                    </div>
-                    <div className={`p-3 rounded-xl border ${calProgress >= 90 && calProgress <= 110 ? 'bg-emerald-50 border-emerald-200' : calProgress >= 80 && calProgress <= 120 ? 'bg-amber-50 border-amber-200' : 'bg-red-50 border-red-200'}`}>
-                      <p className="text-[10px] font-bold uppercase tracking-wider mb-1 opacity-60">Tiến độ Calo</p>
-                      <p className="text-xl font-black">{calProgress.toFixed(1)}%</p>
-                      <p className="text-xs font-bold opacity-60">{totalCal.toLocaleString()} / {targetCalW.toLocaleString()}</p>
-                    </div>
-                    <div className={`p-3 rounded-xl border ${proProgress >= 95 ? 'bg-emerald-50 border-emerald-200' : proProgress >= 80 ? 'bg-amber-50 border-amber-200' : 'bg-red-50 border-red-200'}`}>
-                      <p className="text-[10px] font-bold uppercase tracking-wider mb-1 opacity-60">Tiến độ Protein</p>
-                      <p className="text-xl font-black">{proProgress.toFixed(1)}%</p>
-                      <p className="text-xs font-bold opacity-60">{totalPro.toLocaleString()} / {targetProW.toLocaleString()}</p>
-                    </div>
-                  </div>
-
-                  {/* 7-Day Table */}
-                  <div className="overflow-x-auto rounded-xl border border-gray-200">
-                    <table className="w-full text-sm text-left border-collapse">
-                      <thead className="bg-brand-moss text-white font-bold uppercase text-[10px] tracking-wider">
-                        <tr>
-                          <th className="p-3 border-b border-brand-mossDeep">Ngày</th>
-                          <th className="p-3 border-b border-brand-mossDeep text-center">Cân (kg/lbs)</th>
-                          <th className="p-3 border-b border-brand-mossDeep text-center">Bước chân</th>
-                          <th className="p-3 border-b border-brand-mossDeep text-center">Calo in</th>
-                          <th className="p-3 border-b border-brand-mossDeep text-center">Protein (g)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rows.map(({day, dateStr, row}) => {
-                          const isToday = day.isSame(dayjs(), 'day');
-                          return (
-                            <tr key={dateStr} className={`border-b border-gray-100 hover:bg-gray-50/50 ${isToday ? 'bg-brand-moss/5' : ''}`}>
-                              <td className="p-2 whitespace-nowrap">
-                                <span className="font-bold text-gray-700">{day.format('ddd')}</span>
-                                <span className="text-xs text-gray-400 ml-1">{day.format('DD/MM')}</span>
-                              </td>
-                              <td className="p-2 text-center font-medium text-gray-700">{row?.weight || '-'}</td>
-                              
-                              <td className="p-1 text-center">
-                                <div className={`py-1.5 rounded-md ${getStepColor(row?.steps, row?.target_steps || profile.target_steps)}`}>
-                                  {row?.steps ? row.steps.toLocaleString() : '-'}
-                                </div>
-                              </td>
-                              
-                              <td className="p-1 text-center">
-                                <div className={`py-1.5 rounded-md ${getCalColor(row?.calories, row?.target_calories || profile.target_calories, row?.goal_type || profile.goal_type)}`}>
-                                  {row?.calories ? row.calories.toLocaleString() : '-'}
-                                </div>
-                              </td>
-                              
-                              <td className="p-1 text-center">
-                                <div className={`py-1.5 rounded-md ${getProColor(row?.protein, row?.target_protein || profile.target_protein)}`}>
-                                  {row?.protein || '-'}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              );
-            })()}
-          </>
-        )}
-      </div>
 
       {/* Save Button Fixed Bottom */}
       <div className="fixed bottom-[72px] md:bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200 flex justify-center z-40">

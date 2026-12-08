@@ -1,31 +1,31 @@
 "use client";
-import dayjs from 'dayjs';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
-import { Users, Search, BookOpen, Settings, LogOut, ArrowRight, Loader2, Dumbbell, Plus, Activity, X, TrendingUp, Ruler } from "lucide-react";
+import { Users, Search, BookOpen, Settings, LogOut, ArrowRight, Loader2, Dumbbell, Plus, Activity, X, TrendingUp, Ruler, PhoneCall } from "lucide-react";
 import Link from "next/link";
 import { checkNeedsMeasurement } from "@/lib/measurements";
-import BodyMeasurementsTable from "@/components/BodyMeasurementsTable";
+import { useScrollRestore } from "@/lib/useScrollRestore";
 
 export default function CoachDashboard() {
   const [clients, setClients] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentUserRole, setCurrentUserRole] = useState<string>('coach');
   const [currentUserId, setCurrentUserId] = useState<string>('');
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try { return sessionStorage.getItem("coach:clientSearch") || ""; } catch { return ""; }
+  });
+  useEffect(() => {
+    try { sessionStorage.setItem("coach:clientSearch", searchQuery); } catch {}
+  }, [searchQuery]);
+  useScrollRestore("coach-clients", !loading);
 
   // Modal State
   const [showAddModal, setShowAddModal] = useState(false);
   const [newClient, setNewClient] = useState({ full_name: '', email: '', password: '' });
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState('');
-
-  // Metrics & Measurements Modal State
-  const [metricsModalClient, setMetricsModalClient] = useState<any>(null);
-  const [metricsActiveTab, setMetricsActiveTab] = useState<'weight' | 'measurements'>('weight');
-  const [metricsTargetWeek, setMetricsTargetWeek] = useState<number>(1);
 
   useEffect(() => {
     checkSessionAndFetch();
@@ -123,67 +123,6 @@ export default function CoachDashboard() {
     window.location.href = "/login";
   };
 
-  const [chartData, setChartData] = useState<any[]>([]);
-  const [yDomain, setYDomain] = useState<any[]>(['auto', 'auto']);
-  const [isChartLoading, setIsChartLoading] = useState(false);
-
-  const openMetricsModal = async (client: any, tab: 'weight' | 'measurements' = 'weight', targetWeek: number = 1) => {
-    setMetricsModalClient(client);
-    setMetricsActiveTab(tab);
-    setMetricsTargetWeek(targetWeek);
-    setIsChartLoading(true);
-    setChartData([]);
-    
-    try {
-      const profileData = client.profile;
-      const { data: metrics } = await supabase
-        .from('daily_metrics')
-        .select('date, weight')
-        .eq('client_id', client.id)
-        .gt('weight', 0)
-        .order('date', { ascending: true });
-
-      if (metrics && metrics.length > 0) {
-        let start = profileData?.coaching_start_date ? dayjs(profileData.coaching_start_date).startOf('day') : dayjs(metrics[0].date).startOf('day');
-        if (dayjs(metrics[0].date).startOf('day').isBefore(start)) {
-          start = dayjs(metrics[0].date).startOf('day');
-        }
-
-        const weeksMap: Record<number, number[]> = {};
-        let minW = Infinity;
-        let maxW = -Infinity;
-        
-        metrics.forEach(m => {
-          const mDate = dayjs(m.date).startOf('day');
-          const wIndex = Math.floor(mDate.diff(start, 'day') / 7) + 1;
-          if (!weeksMap[wIndex]) weeksMap[wIndex] = [];
-          weeksMap[wIndex].push(m.weight);
-          
-          if (m.weight < minW) minW = m.weight;
-          if (m.weight > maxW) maxW = m.weight;
-        });
-        
-        const cData = Object.keys(weeksMap).sort((a,b) => parseInt(a) - parseInt(b)).map(weekNum => {
-          const arr = weeksMap[parseInt(weekNum)];
-          const avg = arr.reduce((a: number, b: number) => a+b, 0) / arr.length;
-          return {
-            name: `T${weekNum}`,
-            weight: parseFloat(avg.toFixed(1))
-          };
-        });
-        
-        setChartData(cData);
-        setYDomain(minW !== Infinity ? [Math.max(0, Math.floor(minW - 3)), Math.ceil(maxW + 3)] : ['auto', 'auto']);
-      } else {
-        setChartData([]);
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsChartLoading(false);
-    }
-  };
-
   const handleAddClient = async (e: React.FormEvent) => {
     e.preventDefault();
     setAdding(true);
@@ -234,12 +173,20 @@ export default function CoachDashboard() {
             <h1 className="text-2xl md:text-3xl font-bold text-brand-moss">Quản lý Khách hàng</h1>
             <p className="text-sm text-brand-moss/60 mt-1">Theo dõi tiến độ và thông tin học viên</p>
           </div>
-          <button 
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 bg-brand-moss text-white px-4 py-2.5 rounded-xl font-bold hover:bg-brand-mossDeep shadow-md transition-colors"
-          >
-            <Plus className="w-5 h-5" /> Thêm Học Viên
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/coach/checkin"
+              className="flex items-center gap-2 bg-white text-brand-moss border border-brand-line px-4 py-2.5 rounded-xl font-bold hover:bg-brand-sand/30 shadow-sm transition-colors"
+            >
+              <PhoneCall className="w-5 h-5" /> Check-in tuần
+            </Link>
+            <button 
+              onClick={() => setShowAddModal(true)}
+              className="flex items-center gap-2 bg-brand-moss text-white px-4 py-2.5 rounded-xl font-bold hover:bg-brand-mossDeep shadow-md transition-colors"
+            >
+              <Plus className="w-5 h-5" /> Thêm Học Viên
+            </button>
+          </div>
         </header>
 
         {/* Tìm kiếm */}
@@ -276,13 +223,13 @@ export default function CoachDashboard() {
                     Đã ngưng tập
                   </div>
                 ) : client.needsMeasurement ? (
-                  <button
-                    onClick={() => openMetricsModal(client, 'measurements', client.measurementTargetWeek)}
+                  <Link
+                    href={`/coach/clients/${client.id}/metrics?tab=measurements&week=${client.measurementTargetWeek}`}
                     className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border shadow-sm bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100 flex items-center gap-1 transition-all"
                     title="Bấm để cập nhật số đo ngay"
                   >
                     ⚠️ Cần cập nhật số đo tuần {client.measurementTargetWeek}
-                  </button>
+                  </Link>
                 ) : (
                   <div className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border shadow-sm ${
                     client.status === 'excellent' ? 'bg-amber-50 text-amber-700 border-amber-200' : 
@@ -312,13 +259,13 @@ export default function CoachDashboard() {
 
               <div className="grid grid-cols-4 gap-2 mt-4 pt-4 border-t border-brand-line/50">
                 
-                <button 
-                  onClick={() => openMetricsModal(client, 'weight')}
+                <Link
+                  href={`/coach/clients/${client.id}/metrics`}
                   className="text-center py-2 px-1 text-[11px] font-bold text-brand-sage bg-brand-paper hover:bg-brand-sand/30 border border-brand-line rounded-lg transition-colors flex flex-col items-center justify-center gap-1 leading-tight"
                   title="Xem Cân nặng & Số đo"
                 >
-                  <TrendingUp size={15} /> Cân nặng & Chỉ số
-                </button>
+                  <TrendingUp size={15} /> Chỉ số
+                </Link>
                 <Link 
                   href={`/coach/clients/${client.id}`}
                   className="text-center py-2 text-xs font-bold text-brand-sage bg-brand-paper hover:bg-brand-sand/30 border border-brand-line rounded-lg transition-colors flex flex-col items-center justify-center gap-1"
@@ -344,118 +291,6 @@ export default function CoachDashboard() {
       </main>
 
       
-      {/* Modal Cân Nặng & Chỉ Số 6 Vòng */}
-      {metricsModalClient && (
-        <div className="fixed inset-0 bg-brand-mossDeep/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-hidden shadow-2xl flex flex-col">
-            <div className="p-5 border-b border-brand-line/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-brand-paper/30">
-              <div>
-                <h3 className="font-bold text-lg text-brand-moss flex items-center gap-2">
-                  {metricsActiveTab === 'weight' ? <TrendingUp size={20} /> : <Ruler size={20} />}
-                  Chỉ số & Cân nặng
-                </h3>
-                <p className="text-xs font-semibold text-brand-moss/60 mt-0.5">
-                  Học viên: {metricsModalClient.name || metricsModalClient.full_name}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div className="inline-flex p-1 bg-brand-paper rounded-xl border border-brand-line text-xs font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setMetricsActiveTab('weight')}
-                    className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${metricsActiveTab === 'weight' ? 'bg-white text-brand-moss shadow-sm' : 'text-brand-moss/60 hover:text-brand-moss'}`}
-                  >
-                    <TrendingUp size={14} /> Cân nặng
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMetricsActiveTab('measurements')}
-                    className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${metricsActiveTab === 'measurements' ? 'bg-white text-brand-moss shadow-sm' : 'text-brand-moss/60 hover:text-brand-moss'}`}
-                  >
-                    <Ruler size={14} /> Số đo 6 vòng
-                  </button>
-                </div>
-
-                <button 
-                  onClick={() => setMetricsModalClient(null)}
-                  className="w-9 h-9 flex items-center justify-center bg-white border border-brand-line rounded-full hover:bg-brand-sand transition-colors shrink-0"
-                >
-                  <X size={18} className="text-brand-moss" />
-                </button>
-              </div>
-            </div>
-
-            <div className="p-6 overflow-y-auto max-h-[calc(90vh-90px)]">
-              {metricsActiveTab === 'weight' ? (
-                <div>
-                  <div className="mb-4">
-                    <h4 className="text-sm font-bold text-brand-moss">Biểu đồ Cân nặng Trung bình tuần</h4>
-                    <p className="text-xs text-brand-moss/60">Theo dõi xu hướng cân nặng qua từng tuần</p>
-                  </div>
-
-                  {isChartLoading ? (
-                    <div className="flex justify-center items-center py-20">
-                      <Loader2 className="animate-spin text-brand-moss/40" size={32} />
-                    </div>
-                  ) : chartData.length > 0 ? (
-                    <div className="h-[280px] w-full -ml-4">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={chartData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-                          <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#6B7280', fontWeight: 'bold' }} dy={10} />
-                          <YAxis domain={yDomain} axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#6B7280', fontWeight: 'bold' }} />
-                          <Tooltip 
-                            contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)', fontWeight: 'bold', color: '#1C2E20' }}
-                            itemStyle={{ color: '#1C2E20' }}
-                            formatter={(value) => [`${value}`, 'Trung bình tuần']}
-                          />
-                          <Line 
-                            type="monotone" 
-                            dataKey="weight" 
-                            stroke="#1C2E20" 
-                            strokeWidth={3} 
-                            dot={{ r: 4, fill: '#1C2E20', strokeWidth: 2, stroke: '#FFF' }}
-                            activeDot={{ r: 6, fill: '#1C2E20', strokeWidth: 2, stroke: '#FFF' }}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
-                  ) : (
-                    <div className="py-16 text-center text-brand-moss/50 bg-brand-paper/50 rounded-2xl font-bold border border-dashed border-brand-line/80">
-                      Học viên này chưa nhập đủ dữ liệu cân nặng.
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <BodyMeasurementsTable
-                  clientId={metricsModalClient.id}
-                  initialMeasurements={metricsModalClient.profile?.measurements}
-                  coachingDurationWeeks={metricsModalClient.profile?.coaching_duration_weeks || 12}
-                  initialTargetWeek={metricsTargetWeek}
-                  isCoachView={true}
-                  onMeasurementsUpdated={(newMeasurements) => {
-                    setClients(prev => prev.map(c => {
-                      if (c.id === metricsModalClient.id) {
-                        const updatedProfile = { ...(c.profile || {}), measurements: newMeasurements };
-                        const check = checkNeedsMeasurement(newMeasurements, updatedProfile.coaching_start_date, updatedProfile.coaching_duration_weeks || 12);
-                        return {
-                          ...c,
-                          profile: updatedProfile,
-                          needsMeasurement: check.needsMeasurement,
-                          measurementTargetWeek: check.targetWeek
-                        };
-                      }
-                      return c;
-                    }));
-                  }}
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Add Client Modal */}
       {showAddModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">

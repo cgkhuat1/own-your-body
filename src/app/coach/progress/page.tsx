@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { ArrowLeft, Loader2, TrendingUp, Search, Calendar, Dumbbell, ChevronDown } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useSearchParams } from "next/navigation";
+import { useGoBack } from "@/lib/useGoBack";
 
 // Formula Epley: 1RM = W * (1 + R/30)
 const estimate1RM = (weight: number, reps: number) => {
@@ -14,6 +15,7 @@ const estimate1RM = (weight: number, reps: number) => {
 function ClientProgressInner() {
   const searchParams = useSearchParams();
   const clientId = searchParams.get('clientId');
+  const goBack = useGoBack("/coach");
 
   const [loading, setLoading] = useState(true);
   const [clientName, setClientName] = useState("Học viên");
@@ -152,7 +154,7 @@ function ClientProgressInner() {
     <div className="min-h-screen bg-brand-paper pb-20">
       <header className="bg-white border-b border-brand-line px-6 py-6 sticky top-0 z-30 shadow-sm">
         <div className="max-w-4xl mx-auto flex items-center gap-4">
-          <button onClick={() => window.location.href = '/coach'} className="p-2 hover:bg-brand-paper rounded-full text-brand-moss/60 hover:text-brand-moss transition-colors">
+          <button onClick={goBack} className="p-2 hover:bg-brand-paper rounded-full text-brand-moss/60 hover:text-brand-moss transition-colors">
             <ArrowLeft size={24} />
           </button>
           <div>
