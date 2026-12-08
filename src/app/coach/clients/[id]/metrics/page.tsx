@@ -7,6 +7,7 @@ import { ArrowLeft, Loader2, TrendingUp, Ruler, Gamepad2, CalendarDays, Save, Ch
 import { supabase } from "@/lib/supabase";
 import BodyMeasurementsTable from "@/components/BodyMeasurementsTable";
 import { useGoBack } from "@/lib/useGoBack";
+import { WORKOUT_SELECT, flattenPrograms, countDone, doneByDate, plannedPerWeek, type WorkoutLite } from "@/lib/workoutCounts";
 
 type Tab = "weight" | "measurements" | "tracking";
 type Tone = "good" | "warn" | "bad" | "none";
@@ -55,6 +56,15 @@ const daysTone = (logged: number, total: number): Tone => {
   return logged >= Math.min(6, total) ? "good" : logged >= Math.min(4, total) ? "warn" : "bad";
 };
 
+// Buổi tập: đủ = xanh, thiếu 1 = vàng, thiếu nhiều = đỏ. Tuần đang chạy chưa đủ thì không tô (chưa hết tuần).
+const workoutTone = (done: number, planned: number | null, inProgress = false): Tone => {
+  if (!planned) return "none";
+  if (done >= planned) return "good";
+  if (inProgress) return "none";
+  return done >= planned - 1 && done > 0 ? "warn" : "bad";
+};
+const fmtWorkouts = (done: number, planned: number | null) => (planned ? `${done}/${planned}` : String(done));
+
 interface DayRow {
   date: dayjs.Dayjs;
   dateStr: string;
@@ -77,6 +87,8 @@ interface WeekStats {
   tSteps: number | null;
   tCal: number | null;
   tPro: number | null;
+  wDone: number; // số buổi đã tập trong tuần
+  wPlanned: number | null; // số buổi cần tập/tuần
 }
 
 function computeStats(days: DayRow[], profile: any) {
@@ -278,7 +290,7 @@ function CheckinPanel({ clientId, clientName, weekNumber, weekStart, row, sugges
 }
 
 // Độ rộng cột dùng chung cho bảng tuần và khối tuần đang mở, để các cột thẳng hàng
-const WEEK_GRID = "grid grid-cols-[18%_repeat(5,minmax(0,1fr))]";
+const WEEK_GRID = "grid grid-cols-[18%_repeat(6,minmax(0,1fr))]";
 
 function MetricsInner() {
   const params = useParams();
@@ -300,15 +312,18 @@ function MetricsInner() {
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [checkins, setCheckins] = useState<Record<string, CheckinRow>>({});
   const [checkinTableMissing, setCheckinTableMissing] = useState(false);
+  const [workouts, setWorkouts] = useState<WorkoutLite[]>([]);
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const [{ data: u }, { data: p }, { data: m }] = await Promise.all([
+      const [{ data: u }, { data: p }, { data: m }, { data: progs }] = await Promise.all([
         supabase.from("users").select("full_name").eq("id", clientId).single(),
         supabase.from("client_profiles").select("*").eq("id", clientId).single(),
         supabase.from("daily_metrics").select("*").eq("client_id", clientId).order("date", { ascending: true }),
+        supabase.from("programs").select(WORKOUT_SELECT).eq("client_id", clientId),
       ]);
+      setWorkouts(flattenPrograms(progs || []));
       if (u?.full_name) setClientName(u.full_name);
       setProfile({
         tracking_level: 1,
@@ -389,6 +404,7 @@ function MetricsInner() {
       const todayRow = todayIdx >= 0 && todayIdx < 7 ? days[todayIdx].row : null;
       const todayLogged = !!todayRow && !!(num(todayRow.weight) || num(todayRow.steps) || num(todayRow.calories) || num(todayRow.protein));
       const elapsed = daysBeforeToday + (todayLogged ? 1 : 0);
+      const endStr = wStart.add(6, "day").format("YYYY-MM-DD");
       return {
         week: i + 1,
         start: wStart,
@@ -398,14 +414,21 @@ function MetricsInner() {
         elapsedDays: elapsed,
         days,
         ...computeStats(days, profile),
+        wDone: countDone(workouts, wStart.format("YYYY-MM-DD"), endStr),
+        wPlanned: plannedPerWeek(workouts, endStr),
       };
     });
-  }, [metrics, profile, durationWeeks, currentWeek]);
+  }, [metrics, profile, durationWeeks, currentWeek, workouts]);
+
+  const workoutsPerDay = useMemo(() => doneByDate(workouts), [workouts]);
 
   const overall = useMemo(() => {
     const past = weeks.filter(w => !w.isFuture);
     const days = past.flatMap(w => w.days.slice(0, w.elapsedDays));
-    return { ...computeStats(days, profile || {}), totalDays: days.length };
+    // Buổi tập toàn khóa: các tuần đã kết thúc + tuần đang chạy (chỉ cộng số đã tập)
+    const wDone = past.reduce((a, w) => a + w.wDone, 0);
+    const wPlanned = past.reduce((a, w) => a + (w.isCurrent ? Math.min(w.wDone, w.wPlanned ?? 0) : (w.wPlanned ?? 0)), 0) || null;
+    return { ...computeStats(days, profile || {}), totalDays: days.length, wDone, wPlanned };
   }, [weeks, profile]);
 
   const goal: string = profile?.goal_type || "cut";
@@ -432,6 +455,11 @@ function MetricsInner() {
         if (d >= 0.1) good.push(`Cân TB tăng ${ds}`);
         else if (d <= -0.2) improve.push(`Cân TB giảm ${ds} (đang tăng cân)`);
       }
+    }
+
+    if (w.wPlanned) {
+      if (w.wDone >= w.wPlanned) good.push(`Tập đủ ${w.wDone}/${w.wPlanned} buổi`);
+      else if (!w.isCurrent) improve.push(`Mới tập ${w.wDone}/${w.wPlanned} buổi`);
     }
 
     if (level >= 2 && w.steps !== null && w.tSteps) {
@@ -684,10 +712,10 @@ function MetricsInner() {
                 </div>
               ) : (
                 <div className="overflow-x-auto rounded-xl border border-gray-200">
-                  <table className="w-full text-sm text-left border-collapse min-w-[640px] table-fixed">
+                  <table className="w-full text-sm text-left border-collapse min-w-[720px] table-fixed">
                     <colgroup>
                       <col style={{ width: "18%" }} />
-                      <col /><col /><col /><col /><col />
+                      <col /><col /><col /><col /><col /><col />
                     </colgroup>
                     <thead className="bg-brand-moss text-white font-bold uppercase text-[10px] tracking-wider">
                       <tr>
@@ -697,6 +725,7 @@ function MetricsInner() {
                         <th className="p-3 text-center">Calo TB/ngày</th>
                         <th className="p-3 text-center">Đạm TB/ngày</th>
                         <th className="p-3 text-center">Ngày nhập</th>
+                        <th className="p-3 text-center">Buổi tập</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -708,6 +737,7 @@ function MetricsInner() {
                         <Cell value={fmtInt(overall.cal)} tone={calTone(overall.cal, overall.tCal, goal)} />
                         <Cell value={fmtInt(overall.pro)} tone={proTone(overall.pro, overall.tPro)} />
                         <Cell value={`${overall.loggedDays}/${overall.totalDays}`} tone={overall.totalDays ? (overall.loggedDays / overall.totalDays >= 0.85 ? "good" : overall.loggedDays / overall.totalDays >= 0.6 ? "warn" : "bad") : "none"} />
+                        <Cell value={fmtWorkouts(overall.wDone, overall.wPlanned)} tone={overall.wPlanned ? (overall.wDone / overall.wPlanned >= 0.9 ? "good" : overall.wDone / overall.wPlanned >= 0.7 ? "warn" : "bad") : "none"} />
                       </tr>
 
                       {weeks.map((w, i) => {
@@ -717,7 +747,7 @@ function MetricsInner() {
                           return (
                             <tr key={w.week} className="border-b border-gray-100 text-gray-300">
                               <td className="p-3 font-bold whitespace-nowrap">Tuần {w.week} <span className="text-[10px] font-medium">{w.start.format("DD/MM")}–{w.end.format("DD/MM")}</span></td>
-                              <td colSpan={5} className="p-3 text-center text-xs font-semibold">Chưa tới</td>
+                              <td colSpan={6} className="p-3 text-center text-xs font-semibold">Chưa tới</td>
                             </tr>
                           );
                         }
@@ -725,7 +755,7 @@ function MetricsInner() {
                         return (
                           isOpen ? (
                             <tr key={w.week} id={`week-${w.week}`} className="scroll-mt-4">
-                              <td colSpan={6} className="px-1.5 py-2">
+                              <td colSpan={7} className="px-1.5 py-2">
                                 <div className="rounded-2xl border-2 border-brand-moss overflow-hidden shadow-md">
                                   {/* Hàng tiêu đề tuần đang mở */}
                                   <div
@@ -746,6 +776,7 @@ function MetricsInner() {
                                     <div className="p-1 text-center"><CellBox onDark value={fmtInt(w.cal)} tone={calTone(w.cal, w.tCal, goal)} /></div>
                                     <div className="p-1 text-center"><CellBox onDark value={fmtInt(w.pro)} tone={proTone(w.pro, w.tPro)}><Delta cur={w.pro} prev={prev?.pro ?? null} goodWhenUp={true} /></CellBox></div>
                                     <div className="p-1 text-center"><CellBox onDark value={`${w.loggedDays}/${w.elapsedDays}`} tone={daysTone(w.loggedDays, w.elapsedDays)} /></div>
+                                    <div className="p-1 text-center"><CellBox onDark value={fmtWorkouts(w.wDone, w.wPlanned)} tone={workoutTone(w.wDone, w.wPlanned, w.isCurrent)} /></div>
                                   </div>
 
                                   {/* Hàng Mục tiêu ngay dưới số trung bình, thẳng cột, mỗi số đóng khung để nổi bật */}
@@ -757,6 +788,7 @@ function MetricsInner() {
                                       fmtInt(w.tCal),
                                       fmtInt(w.tPro),
                                       `${w.elapsedDays}/${w.elapsedDays}`,
+                                      w.wPlanned ? `${w.wPlanned} buổi` : "–",
                                     ].map((v, k) => (
                                       <div key={k} className="p-1 text-center">
                                         <div className="py-1.5 px-1 rounded-md bg-white border-2 border-brand-moss/70 text-brand-mossDeep font-black whitespace-nowrap shadow-sm">{v}</div>
@@ -770,7 +802,7 @@ function MetricsInner() {
                                     <table className="w-full text-sm border-collapse table-fixed">
                                       <colgroup>
                                         <col style={{ width: "18%" }} />
-                                        <col /><col /><col /><col /><col />
+                                        <col /><col /><col /><col /><col /><col />
                                       </colgroup>
                                       <thead className="bg-brand-sage/25 text-[10px] font-bold uppercase tracking-wider text-brand-moss/70">
                                         <tr>
@@ -780,6 +812,7 @@ function MetricsInner() {
                                           <th className="p-2 text-center">Calo in</th>
                                           <th className="p-2 text-center">Protein (g)</th>
                                           <th className="p-2 text-center">Đã nhập</th>
+                                          <th className="p-2 text-center">Buổi tập</th>
                                         </tr>
                                       </thead>
                                       <tbody>
@@ -802,6 +835,9 @@ function MetricsInner() {
                                               <Cell value={num(row?.protein) ? fmtInt(num(row.protein)) : "-"} tone={proTone(num(row?.protein), tP)} />
                                               <td className={`p-2 text-center font-black ${logged ? "text-emerald-600" : missed ? "text-red-500" : "text-gray-300"}`}>
                                                 {logged ? "✓" : missed ? "✗" : "–"}
+                                              </td>
+                                              <td className="p-2 text-center font-bold text-brand-moss">
+                                                {workoutsPerDay[dateStr] ? `🏋️${workoutsPerDay[dateStr] > 1 ? ` ×${workoutsPerDay[dateStr]}` : ""}` : <span className="text-gray-300">–</span>}
                                               </td>
                                             </tr>
                                           );
@@ -866,6 +902,7 @@ function MetricsInner() {
                               <Cell value={fmtInt(w.cal)} tone={calTone(w.cal, w.tCal, goal)} />
                               <Cell value={fmtInt(w.pro)} tone={proTone(w.pro, w.tPro)}><Delta cur={w.pro} prev={prev?.pro ?? null} goodWhenUp={true} /></Cell>
                               <Cell value={`${w.loggedDays}/${w.elapsedDays}`} tone={daysTone(w.loggedDays, w.elapsedDays)} />
+                              <Cell value={fmtWorkouts(w.wDone, w.wPlanned)} tone={workoutTone(w.wDone, w.wPlanned, w.isCurrent)} />
                             </tr>
                           )
                         );

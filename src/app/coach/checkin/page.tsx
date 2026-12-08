@@ -5,6 +5,7 @@ import dayjs from "dayjs";
 import { Loader2, PhoneCall, ChevronRight, Search } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useScrollRestore } from "@/lib/useScrollRestore";
+import { WORKOUT_SELECT, flattenPrograms, countDone, plannedPerWeek } from "@/lib/workoutCounts";
 
 type Status = "todo" | "waiting" | "done" | "na";
 
@@ -16,6 +17,8 @@ interface Item {
   weekStart: string | null;
   weekEnd: string | null;
   loggedDays: number;
+  wDone: number;
+  wPlanned: number | null;
   praise: string | null;
   improve: string | null;
   kolNote: string | null;
@@ -67,10 +70,12 @@ export default function CheckinListPage() {
       const ids = active.map(u => u.id);
       if (!ids.length) { setItems([]); setLoading(false); return; }
 
-      const [{ data: profiles }, checkinsRes] = await Promise.all([
+      const [{ data: profiles }, checkinsRes, { data: progs }] = await Promise.all([
         supabase.from("client_profiles").select("id, coaching_start_date, coaching_duration_weeks").in("id", ids),
         supabase.from("weekly_checkins").select("client_id, week_start, praise, improve, kol_note, checked_in, checked_in_at").in("client_id", ids),
+        supabase.from("programs").select(WORKOUT_SELECT).in("client_id", ids),
       ]);
+      const allWorkouts = flattenPrograms(progs || []);
       if (checkinsRes.error) setTableMissing(true);
       const checkins = checkinsRes.data || [];
 
@@ -101,14 +106,17 @@ export default function CheckinListPage() {
       }
 
       const list: Item[] = targets.map(({ u, week, start, note }) => {
-        const base = { id: u.id, name: u.full_name || "Học viên", week, note, praise: null, improve: null, kolNote: null, checkedInAt: null, loggedDays: 0 };
+        const base = { id: u.id, name: u.full_name || "Học viên", week, note, praise: null, improve: null, kolNote: null, checkedInAt: null, loggedDays: 0, wDone: 0, wPlanned: null as number | null };
         if (!week || !start) return { ...base, status: "na" as Status, weekStart: null, weekEnd: null };
         const ws = start.format("YYYY-MM-DD");
         const we = start.add(6, "day").format("YYYY-MM-DD");
         const c = checkins.find(x => x.client_id === u.id && x.week_start === ws);
         const logged = metrics.filter(m => m.client_id === u.id && m.date >= ws && m.date <= we && hasData(m)).length;
+        const ws_ = allWorkouts.filter(w => w.clientId === u.id);
+        const wDone = countDone(ws_, ws, we);
+        const wPlanned = plannedPerWeek(ws_, we);
         const status: Status = c?.checked_in ? "done" : (c?.praise || c?.improve) ? "waiting" : "todo";
-        return { ...base, status, weekStart: ws, weekEnd: we, loggedDays: logged, praise: c?.praise ?? null, improve: c?.improve ?? null, kolNote: c?.kol_note ?? null, checkedInAt: c?.checked_in_at ?? null };
+        return { ...base, status, weekStart: ws, weekEnd: we, loggedDays: logged, wDone, wPlanned, praise: c?.praise ?? null, improve: c?.improve ?? null, kolNote: c?.kol_note ?? null, checkedInAt: c?.checked_in_at ?? null };
       });
 
       list.sort((a, b) => STATUS_META[a.status].order - STATUS_META[b.status].order || a.name.localeCompare(b.name, "vi"));
@@ -176,7 +184,7 @@ export default function CheckinListPage() {
                 </div>
                 {i.week && (
                   <p className="text-xs font-semibold text-brand-moss/60 mt-0.5">
-                    Tuần {i.week} · {dayjs(i.weekStart).format("DD/MM")}–{dayjs(i.weekEnd).format("DD/MM")} · Nhập {i.loggedDays}/7 ngày
+                    Tuần {i.week} · {dayjs(i.weekStart).format("DD/MM")}–{dayjs(i.weekEnd).format("DD/MM")} · Nhập {i.loggedDays}/7 ngày · Tập {i.wPlanned ? `${i.wDone}/${i.wPlanned}` : i.wDone} buổi
                     {i.checkedInAt && ` · Check-in lúc ${dayjs(i.checkedInAt).format("DD/MM HH:mm")}`}
                   </p>
                 )}
