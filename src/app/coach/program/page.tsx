@@ -1611,10 +1611,10 @@ function ProgramBuilderInner() {
                     {/* Nút Xem Tiến Độ Mức Tạ 📈 */}
                     <button
                       onClick={() => handleOpenProgress(ex)}
-                      className="p-1.5 rounded-lg bg-brand-moss/10 hover:bg-brand-moss hover:text-white text-brand-moss transition-all flex-shrink-0 shadow-2xs"
+                      className="px-2 py-1 rounded-lg bg-brand-moss/10 hover:bg-brand-moss hover:text-white text-brand-moss transition-all flex-shrink-0 shadow-2xs flex items-center gap-1 text-[10px] font-black"
                       title="Xem tiến độ mức tạ qua từng tuần"
                     >
-                      <TrendingUp size={15} />
+                      <TrendingUp size={13} /> Tiến độ
                     </button>
                   </div>
 
@@ -2264,6 +2264,39 @@ function ProgramBuilderInner() {
                 </div>
               ) : (
                 <div className="space-y-4">
+                  {/* Tóm tắt xu hướng: set nặng nhất của mỗi buổi, cũ → mới */}
+                  {(() => {
+                    const multiBlock = new Set(progressLogs.map((l: any) => `${l.progCreatedAt}|${l.blockOrderIndex}`)).size > 1;
+                    const points = [...progressLogs].reverse().map((log: any) => {
+                      let top: any = null;
+                      log.sets.forEach((s: any) => {
+                        const w = Number(s.weight) || 0, r = Number(s.reps) || 0;
+                        if (!top || w > (Number(top.weight) || 0) || (w === (Number(top.weight) || 0) && r > (Number(top.reps) || 0))) top = s;
+                      });
+                      const label = multiBlock ? `${log.blockName} · T${log.weekNumber || 1}` : `T${log.weekNumber || 1}`;
+                      return { label, top };
+                    }).filter((p: any) => p.top);
+                    if (points.length === 0) return null;
+                    return (
+                      <div className="bg-brand-paper rounded-2xl border border-brand-line p-4">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-brand-moss/50 mb-2">Xu hướng set nặng nhất (kg/lbs × reps)</p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-brand-moss">
+                          {points.map((p: any, i: number) => {
+                            const prev = i > 0 ? points[i - 1].top : null;
+                            const diff = prev ? (Number(p.top.weight) || 0) - (Number(prev.weight) || 0) : 0;
+                            return (
+                              <span key={i} className="flex items-center gap-1.5">
+                                {i > 0 && <span className="text-brand-moss/30">→</span>}
+                                <span className={`px-2 py-1 rounded-lg border ${diff > 0 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : diff < 0 ? 'bg-red-50 border-red-200 text-red-700' : 'bg-white border-brand-line'}`}>
+                                  <span className="opacity-50 mr-1">{p.label}:</span>{p.top.weight || 0}×{p.top.reps || 0}{p.top.rpe ? <span className="opacity-50"> @{p.top.rpe}</span> : null}
+                                </span>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {progressLogs.map((log: any, index: number) => {
                     let topSetId: string | null = null;
                     let maxW = -1;
@@ -2308,7 +2341,7 @@ function ProgramBuilderInner() {
                           {log.max1RM > 0 && (
                             <div className="bg-brand-mossDeep text-brand-sage px-3 py-1.5 rounded-xl text-center shadow-xs">
                               <p className="text-[9px] font-bold uppercase tracking-wider opacity-80">1RM ước tính</p>
-                              <p className="text-base font-black">{log.max1RM} kg</p>
+                              <p className="text-base font-black">{log.max1RM}</p>
                             </div>
                           )}
                         </div>
@@ -2317,7 +2350,7 @@ function ProgramBuilderInner() {
                         <div className="pl-2 space-y-1.5">
                           <div className="grid grid-cols-4 gap-2 text-[10px] font-bold text-brand-moss/50 uppercase tracking-wider px-2">
                             <div>Set</div>
-                            <div>Trọng lượng</div>
+                            <div>Tạ (kg/lbs)</div>
                             <div>Số Reps</div>
                             <div>RPE</div>
                           </div>
@@ -2354,7 +2387,7 @@ function ProgramBuilderInner() {
                                   {isTopSet && <span title="Top Set" className="text-xs">🔥</span>}
                                 </div>
                                 <div className={`${isTopSet ? 'text-brand-mossDeep' : 'text-brand-moss'} flex items-center`}>
-                                  {set.weight} kg
+                                  {set.weight}
                                   {wDiffNode}
                                 </div>
                                 <div className={`${isTopSet ? 'text-brand-mossDeep' : 'text-brand-moss'} flex items-center`}>

@@ -257,7 +257,7 @@ export default function CoachDashboard() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-4 gap-2 mt-4 pt-4 border-t border-brand-line/50">
+              <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-brand-line/50">
                 
                 <Link
                   href={`/coach/clients/${client.id}/metrics`}
@@ -271,12 +271,6 @@ export default function CoachDashboard() {
                   className="text-center py-2 text-xs font-bold text-brand-sage bg-brand-paper hover:bg-brand-sand/30 border border-brand-line rounded-lg transition-colors flex flex-col items-center justify-center gap-1"
                 >
                   <Users size={16} /> Hồ Sơ
-                </Link>
-                <Link 
-                  href={`/coach/progress?clientId=${client.id}`}
-                  className={`text-center py-2 text-xs font-bold rounded-lg transition-colors flex flex-col items-center justify-center gap-1 border ${!client.isActive ? 'bg-gray-100 text-gray-400 border-gray-200 pointer-events-none' : 'text-brand-sage bg-brand-paper hover:bg-brand-sand/30 border-brand-line'}`}
-                >
-                  <Activity size={16} /> Tiến độ
                 </Link>
                 <Link 
                   href={`/coach/program?clientId=${client.id}`}
