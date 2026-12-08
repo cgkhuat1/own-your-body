@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 /**
  * Nhớ vị trí cuộn của một trang trong giao diện Coach, để khi bấm vào 1 khách
@@ -10,11 +10,15 @@ import { useEffect } from "react";
  */
 export function useScrollRestore(key: string, ready: boolean) {
   const storageKey = `scroll:${key}`;
+  // Chỉ ghi vị trí SAU KHI đã cuộn về chỗ cũ. Trong lúc trang đang tải (còn ngắn),
+  // trình duyệt tự kéo về đầu trang -> nếu ghi lúc đó sẽ đè mất vị trí đã lưu.
+  const armed = useRef(false);
 
   // Lưu vị trí khi Coach cuộn
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
+      if (!armed.current) return;
       clearTimeout(t);
       t = setTimeout(() => {
         try { sessionStorage.setItem(storageKey, String(window.scrollY)); } catch {}
@@ -24,6 +28,7 @@ export function useScrollRestore(key: string, ready: boolean) {
     return () => {
       window.removeEventListener("scroll", onScroll);
       clearTimeout(t);
+      armed.current = false;
     };
   }, [storageKey]);
 
@@ -32,9 +37,12 @@ export function useScrollRestore(key: string, ready: boolean) {
     if (!ready) return;
     let y = 0;
     try { y = Number(sessionStorage.getItem(storageKey)) || 0; } catch {}
-    if (y <= 0) return;
+    if (y <= 0) { armed.current = true; return; }
     // Chờ trang vẽ xong (và Next.js xử lý xong cuộn của nó) rồi mới cuộn về chỗ cũ
-    const t = setTimeout(() => requestAnimationFrame(() => window.scrollTo(0, y)), 60);
+    const t = setTimeout(() => requestAnimationFrame(() => {
+      window.scrollTo(0, y);
+      armed.current = true;
+    }), 60);
     return () => clearTimeout(t);
   }, [ready, storageKey]);
 }
